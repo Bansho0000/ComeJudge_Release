@@ -1,0 +1,11 @@
+{
+  "latest": "1.1.0",
+  "minOneCommeVersion": "9.0.0",
+  "zipUrl": "https://github.com/Bansho0000/ComeJudge_Release/releases/download/v1.1.0/ComeJudge-1.1.0.zip",
+  "sha256": "d926aac53aad37421613cc8d3944dc79c80dbc9ed56713b83d17ec61e013e2ef",
+  "publishedAt": "2026-12-01",
+  "notes": {
+    "ja": "v1.1.0 リリース",
+    "en": "Release v1.1.0"
+  }
+}
