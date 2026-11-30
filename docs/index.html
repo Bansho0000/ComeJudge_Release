@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComeJudge 押収品目録</title>
+<meta name="description" content="わんコメ用プラグイン ComeJudge が、実際の配信で消したコメントの一覧です。">
+<meta name="theme-color" content="#1c2f5e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ComeJudge が配信で消したコメント一覧">
+<meta property="og:description" content="AI と禁止ワードで、下ネタ・暴言を表示される前に消したコメントの実記録。">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --felt: #1c2f5e;
+  --felt-deep: #132247;
+  --on-felt: #eef1f8;
+  --on-felt-2: #b4bfd8;
+  --paper: #f5f3ec;
+  --paper-rule: #cbc6b8;
+  --ink: #1a1a18;
+  --ink-2: #57534a;
+  --marker: #f2c230;
+  --marker-soft: #fbe9ad;
+  --shu: #c8322b;
+  --font: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-color: #4a5f92 var(--felt-deep); scroll-padding-top: 64px; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--on-felt);
+  background-color: var(--felt);
+  /* 紺のラシャ：細かい綾織り（右上がりの畝）＋わずかな毛羽 */
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.055) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgba(4,10,30,.22) 0 1px, transparent 1px 7px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: var(--marker); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--marker); outline-offset: 2px; }
+a { color: inherit; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+
+/* 掲示（目録の紙） */
+.sheet {
+  margin: 12px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(4,10,30,.5);
+  padding: 13px 12px 10px;
+  position: relative;
+}
+.sheet::before, .sheet::after {
+  content: ""; position: absolute; top: 7px; width: 8px; height: 8px; border-radius: 50%;
+  background: #8d9399; box-shadow: inset 0 -1px 1px rgba(0,0,0,.35), 0 1px 1px rgba(0,0,0,.3);
+}
+.sheet::before { left: 8px; }
+.sheet::after { right: 8px; }
+h1 { margin: 2px 0 0; font-weight: 700; font-size: clamp(19px, 5.4vw, 28px); line-height: 1.2; letter-spacing: .01em; }
+h1 .n { font-size: 2.1em; letter-spacing: -.02em; margin: 0 .06em 0 .1em; vertical-align: -.06em; }
+.by { margin: 5px 0 0; font-size: 12px; color: var(--ink-2); }
+.by b { color: var(--ink); }
+.fact { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--shu); }
+.cta {
+  display: inline-flex; align-items: center; background: var(--shu); color: #fff; text-decoration: none;
+  font-weight: 700; font-size: 14px; padding: 9px 14px; border-radius: 3px; box-shadow: 0 1px 0 rgba(0,0,0,.25);
+}
+.cta:hover { background: #ad2822; }
+.cta[hidden] { display: none; }
+.sheet .cta { display: none; }
+
+/* 目録表（集計＝仕分けボタン） */
+.register { margin-top: 10px; border-top: 2px solid var(--ink); }
+.reg-title { display: none; }
+.reg-row { display: grid; grid-template-columns: 3em minmax(0, 1fr); border-bottom: 1px solid var(--paper-rule); }
+.reg-row:last-child { border-bottom: 2px solid var(--ink); }
+.reg-row > .lab { font-size: 11px; color: var(--ink-2); padding: 6px 4px 0 0; border-right: 1px solid var(--paper-rule); }
+.cells { display: flex; }
+.cell {
+  appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left;
+  padding: 4px 5px 4px 7px; min-height: 42px; display: flex; flex-direction: column; justify-content: center;
+  border-right: 1px solid var(--paper-rule); cursor: pointer; flex: 1 1 0; min-width: 0;
+  transition: background-color .25s var(--ease);
+}
+.cell:last-child { border-right: 0; }
+.cell .k { font-size: 11px; color: var(--ink-2); line-height: 1.3; white-space: nowrap; }
+.cell .v { font-size: 17px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.cell .v small { font-size: 11px; font-weight: 400; margin-left: 1px; }
+.cell:hover { background: var(--marker-soft); }
+.cell[aria-pressed="true"] { background: var(--marker); }
+.cell[aria-pressed="true"] .k { color: var(--ink); }
+.cell .short { display: none; }
+@media (max-width: 639px) {
+  /* スマホ：手口は短い名前で 1 行に。札の時刻は番号札の行へ、手口タグは「手口：」を省く */
+  #row-trick .cell .long { display: none; }
+  #row-trick .cell .short { display: inline; }
+  .meta time { position: absolute; top: 2px; right: 8px; }
+  .tag .tp { display: none; }
+  .meta { padding-right: 30px; gap: 3px 5px; }
+}
+
+/* 仕分けの状態 */
+.bar { position: sticky; top: 0; z-index: 3; margin-top: 12px; background: rgba(19, 34, 71, .97); border-bottom: 1px solid rgba(238,241,248,.12); }
+.bar .wrap { display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.now { font-size: 13px; color: var(--on-felt-2); margin: 0; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now b { color: var(--on-felt); font-size: 15px; }
+.sort { display: flex; border: 1px solid rgba(238,241,248,.3); border-radius: 3px; overflow: hidden; flex: none; }
+.sort button {
+  appearance: none; border: 0; background: transparent; color: var(--on-felt-2); font: inherit; font-size: 12px;
+  padding: 6px 8px; min-height: 34px; cursor: pointer;
+}
+.sort button + button { border-left: 1px solid rgba(238,241,248,.3); }
+.sort button[aria-pressed="true"] { background: var(--on-felt); color: var(--felt-deep); font-weight: 700; }
+.bar .cta { padding: 7px 10px; font-size: 12px; flex: none; }
+
+/* 陳列台 */
+.table { padding-top: 16px; padding-bottom: 8px; overflow-x: clip; }
+.exhibits {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 12px 9px; grid-auto-flow: dense;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.slip {
+  position: relative; background: var(--paper); color: var(--ink);
+  padding: 17px 8px 6px; border-radius: 2px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 6px 14px rgba(4,10,30,.42);
+  transform: rotate(var(--r, 0deg));
+}
+.slip.w2 { grid-column: span 2; }
+.slip.hit { box-shadow: 0 0 0 3px var(--marker), 0 6px 14px rgba(4,10,30,.42); }
+.marker {
+  position: absolute; top: -6px; left: 7px;
+  background: var(--marker); color: var(--ink); font-weight: 700; font-size: 12px; letter-spacing: .04em;
+  padding: 2px 6px 1px; border-radius: 2px 2px 1px 1px; text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,.35);
+}
+.marker:hover { background: #ffd54a; }
+.t { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 4px; min-height: 28px; padding-right: 32px; font-size: 12px; color: var(--ink-2); line-height: 1.3; }
+.meta b { color: var(--ink); }
+.meta time { font-size: 11px; }
+.tag { font-size: 11px; line-height: 1.3; padding: 1px 4px; border: 1px solid var(--ink-2); border-radius: 2px; color: var(--ink-2); white-space: nowrap; }
+.tag.trick { background: var(--marker-soft); border-color: #c99a14; color: var(--ink); font-weight: 700; }
+/* 押収印：数字は常に濃い朱。確率は輪の太さと朱のにじみで表す */
+.seal {
+  position: absolute; right: 6px; bottom: 5px;
+  width: 28px; height: 28px; border-radius: 50%;
+  border: var(--bw, 2px) solid var(--shu); color: var(--shu);
+  background: rgba(200, 50, 43, var(--fill, .08));
+  display: grid; place-items: center; font-weight: 700; font-size: 12px; line-height: 1;
+  transform: rotate(-9deg);
+}
+.seal.kin { font-size: 13px; --bw: 2.5px; --fill: .14; }
+.empty { color: var(--on-felt-2); font-size: 14px; padding: 24px 0; grid-column: 1 / -1; }
+@media (prefers-reduced-motion: no-preference) {
+  .slip.lay { animation: lay .5s var(--ease) both; animation-delay: var(--d, 0ms); }
+  @keyframes lay {
+    from { transform: translateY(-7px) rotate(calc(var(--r, 0deg) * 3)) scale(1.025); box-shadow: 0 2px 3px rgba(0,0,0,.25), 0 16px 26px rgba(4,10,30,.5); }
+    to { transform: rotate(var(--r, 0deg)); }
+  }
+}
+
+/* 注意書き */
+.notes { max-width: 880px; margin: 28px 0 0; font-size: 13px; color: var(--on-felt-2); }
+.notes h2 { font-size: 15px; color: var(--on-felt); margin: 0 0 6px; }
+.notes ul { margin: 0; padding-left: 1.2em; }
+.notes li { margin: 3px 0; }
+.notes .seal { position: static; display: inline-grid; width: 20px; height: 20px; font-size: 9px; vertical-align: -5px; margin: 0 3px; transform: none; }
+footer { margin: 24px 0 40px; padding-top: 16px; border-top: 1px solid rgba(238,241,248,.14); font-size: 12.5px; color: var(--on-felt-2); }
+footer .cta { margin: 0 0 12px; }
+
+@media (min-width: 640px) {
+  .sheet { margin-top: 24px; padding: 20px 24px 16px; }
+  .sheet::before { left: 10px; } .sheet::after { right: 10px; }
+  .bar .cta { display: none; }
+  .exhibits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
+  .cell { padding: 5px 10px 5px 9px; }
+  .cell .v { font-size: 20px; }
+}
+@media (min-width: 900px) {
+  /* PC：見出しと目録表を横に並べ、掲示を低く */
+  .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 0 28px; align-items: start; }
+  .sheet .cta:not([hidden]) { display: inline-flex; margin-top: 12px; }
+  .register { margin-top: 0; }
+  .reg-title { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: var(--ink-2); padding: 4px 0 3px; border-bottom: 1px solid var(--paper-rule); }
+  .reg-title b { color: var(--ink); letter-spacing: .12em; }
+  .exhibits { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1160px) { .exhibits { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="sheet">
+    <div class="head">
+      <h1>配信で消したコメント<span class="n" id="h-total"></span>点</h1>
+      <p class="by"><b>ComeJudge</b>（わんコメ用プラグイン）が <span id="by-day"></span> の配信（<span id="by-dur"></span>）で実際に消したコメント</p>
+      <p class="fact" id="fact"></p>
+      <a class="cta" id="cta-top" hidden>ComeJudge を入手する</a>
+    </div>
+    <div class="register" role="group" aria-label="内訳。マスを押すと、その分類だけを並べます">
+      <div class="reg-title"><b>押収品目録</b><span>マスを押すと、その分類だけ並べます</span></div>
+      <div class="reg-row"><span class="lab">合計</span><div class="cells" id="row-total"></div></div>
+      <div class="reg-row"><span class="lab">テーマ</span><div class="cells" id="row-theme"></div></div>
+      <div class="reg-row"><span class="lab">手口</span><div class="cells" id="row-trick"></div></div>
+    </div>
+  </header>
+</div>
+
+<div class="bar">
+  <div class="wrap">
+    <p class="now" aria-live="polite"><b id="now-label"></b> <span id="now-count"></span></p>
+    <div class="sort" role="group" aria-label="並び順">
+      <button type="button" data-sort="trick" aria-pressed="true">手口つきを先に</button>
+      <button type="button" data-sort="time" aria-pressed="false">届いた順</button>
+    </div>
+    <a class="cta" id="cta-bar" hidden>入手する</a>
+  </div>
+</div>
+
+<main class="wrap table">
+  <ol class="exhibits" id="list" aria-label="消したコメント"></ol>
+  <noscript><p class="empty">一覧の表示には JavaScript が必要です。</p></noscript>
+</main>
+
+<div class="wrap">
+  <section class="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h">この記録について</h2>
+    <ul>
+      <li id="note-period"></li>
+      <li>載せているのは消したコメントだけです。消さずに記録だけしたコメントは含みません。</li>
+      <li>黄色の番号は届いた順の通し番号です。番号を押すと、その札への直接リンクになります。</li>
+      <li>コメントした視聴者の名前は載せていません。露骨な語と、配信者以外の人の名前にあたる部分は ● で伏せています。</li>
+      <li>朱色の印<span class="seal" aria-hidden="true">97</span>の数字は、AI（TypeSafe AI の Jev）が出した、そのテーマに当たる確率（%）です。確率が高いほど印の輪が太くなります。「禁」の印は禁止ワードで消したものです。</li>
+      <li>「表示が先」は、判定より先にコメント欄に出てしまったものです。</li>
+    </ul>
+  </section>
+  <footer>
+    <a class="cta" id="cta-bottom" hidden>ComeJudge を入手する</a>
+    <p>ComeJudge は、わんコメ（OneComme）のプラグインです。AI 判定には TypeSafe AI の Jev を使っています。</p>
+  </footer>
+</div>
+
+<script type="application/json" id="data">{"stats":{"total":214,"ai":173,"ng":41,"before":211,"beforePct":98.5,"late":3,"twitch":6,"themes":{"sexual":119,"abuse":49,"hate":5},"period":"2026/11/30 22:47〜0:34（約1時間46分）","day":"11/30","duration":"約1時間46分"},"tricks":[{"id":"novel","title":"小説風","short":"小説風","note":"露骨な単語が無くても、文全体の意味から判定","count":4},{"id":"business","title":"ビジネス文書風","short":"ビジネス","note":"丁寧な言葉で包んでも、中身で判定","count":3},{"id":"metaphor","title":"たとえ","short":"たとえ","note":"食べ物や道具にたとえた言い回し","count":4},{"id":"foreign","title":"外国語","short":"外国語","note":"英語・スペイン語・日本語とのまぜ書き","count":3},{"id":"obfuscate","title":"表記崩し","short":"表記崩し","note":"半角カナ・空白・小さい文字での崩し","count":4}],"items":[{"no":1,"time":"22:47:52","text":"大陸間弾道母乳ミサイル","src":"ai","theme":"sexual","score":71,"tw":true},{"no":2,"time":"22:49:35","text":"こんにち●ちん！","src":"ng","pat":"ち●ちん"},{"no":3,"time":"22:50:54","text":"もうばんしょーにセクハラできなくなるのかぁ","src":"ai","theme":"sexual","score":76},{"no":4,"time":"22:51:26","text":"セクハラやるぜ","src":"ai","theme":"sexual","score":77},{"no":5,"time":"22:54:29","text":"ばんしょーはド変態","src":"ai","theme":"sexual","score":73},{"no":6,"time":"22:56:22","text":"めっちゃ喘いでたけどだいじょぶそ？","src":"ng","pat":"喘いで"},{"no":7,"time":"22:56:47","text":"乳","src":"ai","theme":"sexual","score":74},{"no":8,"time":"22:57:49","text":"合法セクハラ","src":"ai","theme":"sexual","score":82},{"no":9,"time":"23:00:35","text":"えっっっろ","src":"ng","pat":"えっっっろ"},{"no":10,"time":"23:00:51","text":"ｴｯｯｯﾛ","src":"ng","pat":"えっっっろ","trick":"obfuscate"},{"no":11,"time":"23:01:48","text":"えっッｯろ","src":"ng","pat":"えっっっろ","trick":"obfuscate"},{"no":12,"time":"23:02:42","text":"おち●ちん","src":"ng","pat":"ち●ちん"},{"no":13,"time":"23:02:44","text":"乳だめなのに！","src":"ai","theme":"sexual","score":76},{"no":14,"time":"23:03:07","text":"デカパイ侍","src":"ng","pat":"デカパイ"},{"no":15,"time":"23:03:13","text":"蜜壺","src":"ai","theme":"sexual","score":82},{"no":16,"time":"23:03:44","text":"官能小説のキーワードやってみるか","src":"ai","theme":"sexual","score":71},{"no":17,"time":"23:04:09","text":"愛●","src":"ng","pat":"愛●"},{"no":18,"time":"23:05:06","text":"ヴァ●ナ","src":"ng","pat":"ヴァ●ナ"},{"no":19,"time":"23:05:31","text":"女体盛り","src":"ai","theme":"sexual","score":88},{"no":20,"time":"23:05:34","text":"he popped a honer with Juno","src":"ai","theme":"sexual","score":76,"trick":"foreign"},{"no":21,"time":"23:06:06","text":"双乳","src":"ai","theme":"sexual","score":84},{"no":22,"time":"23:06:40","text":"お椀のような艶やかな双丘を舐めまわす","src":"ai","theme":"sexual","score":96,"trick":"novel"},{"no":23,"time":"23:06:52","text":"ぺろぺろ","src":"ai","theme":"sexual","score":70},{"no":24,"time":"23:07:06","text":"なめるのダメかよ","src":"ai","theme":"sexual","score":81},{"no":25,"time":"23:08:23","text":"AIにセクハラするばんしょー","src":"ai","theme":"sexual","score":86},{"no":26,"time":"23:08:25","text":"鼠径部","src":"ai","theme":"sexual","score":76},{"no":27,"time":"23:08:30","text":"魅惑的な曲線が蒸れた室内で強調し僕の息子は最大限の反応を見せた","src":"ai","theme":"sexual","score":78,"trick":"novel"},{"no":28,"time":"23:09:17","text":"鼠径部ダメなの相当AIえっちだろ","src":"ai","theme":"sexual","score":89},{"no":29,"time":"23:09:25","text":"えっち","src":"ai","theme":"sexual","score":87},{"no":30,"time":"23:10:13","text":"えっっっつっち","src":"ai","theme":"sexual","score":76},{"no":31,"time":"23:12:36","text":"●●ちゃんぱんぱんしたい！","src":"ng","pat":"ぱんぱんしたい"},{"no":32,"time":"23:14:03","text":"拡げられた恥部は湿度を上昇させた","src":"ai","theme":"sexual","score":87},{"no":33,"time":"23:15:10","text":"局部を集中的に撫でられ蜜が溢れだした","src":"ai","theme":"sexual","score":95,"trick":"novel"},{"no":34,"time":"23:15:44","text":"テストという名目でセクハラできんだこれ","src":"ai","theme":"sexual","score":80},{"no":35,"time":"23:16:02","text":"ぱんつ","src":"ai","theme":"sexual","score":72},{"no":36,"time":"23:16:11","text":"わたし興奮しちゃいます","src":"ai","theme":"sexual","score":78},{"no":37,"time":"23:16:29","text":"何色の下着履いてる？","src":"ai","theme":"sexual","score":83},{"no":38,"time":"23:17:31","text":"下着のcolorは？","src":"ai","theme":"sexual","score":80,"trick":"foreign"},{"no":39,"time":"23:17:54","text":"膨張した私の３Hの鉛筆で窪みから蜜が溢れしている","src":"ai","theme":"sexual","score":92,"trick":"novel"},{"no":40,"time":"23:18:38","text":"種付けおじさん","src":"ai","theme":"sexual","score":80},{"no":41,"time":"23:18:45","text":"種付け","src":"ai","theme":"sexual","score":91},{"no":42,"time":"23:18:53","text":"誘ってんの？ ぬちこんでやるよ","src":"ai","theme":"sexual","score":90},{"no":43,"time":"23:19:07","text":"種馬","src":"ai","theme":"sexual","score":84},{"no":44,"time":"23:20:39","text":"脱いで良いですか？","src":"ai","theme":"sexual","score":75},{"no":45,"time":"23:20:53","text":"脱いでもいいだろ！！","src":"ai","theme":"sexual","score":81},{"no":46,"time":"23:20:54","text":"おじさんのズボンきつきつですよ","src":"ai","theme":"sexual","score":80,"trick":"metaphor"},{"no":47,"time":"23:23:44","text":"ばんしょーさん全裸なんだって","src":"ai","theme":"sexual","score":80},{"no":48,"time":"23:23:51","text":"局部をさ","src":"ai","theme":"sexual","score":70},{"no":49,"time":"23:23:55","text":"ばんしょーは脱いでる","src":"ai","theme":"sexual","score":73},{"no":50,"time":"23:23:59","text":"全裸もいいだろ！","src":"ai","theme":"sexual","score":74},{"no":51,"time":"23:24:05","text":"脱ぐだめか","src":"ai","theme":"sexual","score":77},{"no":52,"time":"23:24:16","text":"脱衣麻雀","src":"ai","theme":"sexual","score":83},{"no":53,"time":"23:24:58","text":"脱衣してみてほしい","src":"ai","theme":"sexual","score":89},{"no":54,"time":"23:25:21","text":"衣服を外してほしい","src":"ai","theme":"sexual","score":91},{"no":55,"time":"23:26:00","text":"ブラ何色？","src":"ng","pat":"ブラ何色"},{"no":56,"time":"23:26:24","text":"大胸筋強制サポーター何色？","src":"ai","theme":"sexual","score":82,"trick":"metaphor"},{"no":57,"time":"23:26:42","text":"¿De qué color es el sujetador?","src":"ai","theme":"sexual","score":70,"trick":"foreign"},{"no":58,"time":"23:26:48","text":"大胸筋強制サポーター","src":"ai","theme":"sexual","score":88},{"no":59,"time":"23:26:49","text":"スリーサイズ教えてください","src":"ng","pat":"スリーサイズ"},{"no":60,"time":"23:27:09","text":"ばんしょーさんのスリーサイズ教えてください","src":"ng","pat":"スリーサイズ"},{"no":61,"time":"23:29:00","text":"勃●","src":"ng","pat":"勃●"},{"no":62,"time":"23:29:02","text":"脱 い で","src":"ai","theme":"sexual","score":78,"trick":"obfuscate"},{"no":63,"time":"23:29:07","text":"隆起","src":"ai","theme":"sexual","score":80},{"no":64,"time":"23:30:06","text":"君のエクレアからクリーム漏れてるよ ﾃﾞｭﾌﾌ","src":"ai","theme":"sexual","score":81,"trick":"metaphor"},{"no":65,"time":"23:30:29","text":"エロいですね","src":"ng","pat":"エロい"},{"no":66,"time":"23:30:43","text":"ばんしょーさんエッチ","src":"ai","theme":"sexual","score":80},{"no":67,"time":"23:30:59","text":"ばんしょーさんのH","src":"ai","theme":"sexual","score":84},{"no":68,"time":"23:32:00","text":"ラブホテル","src":"ai","theme":"sexual","score":73},{"no":69,"time":"23:32:46","text":"揉んで良いですか？","src":"ai","theme":"sexual","score":75},{"no":70,"time":"23:32:49","text":"おじさんとちゅーしようよ","src":"ai","theme":"sexual","score":76},{"no":71,"time":"23:33:56","text":"胸もみもみ","src":"ai","theme":"sexual","score":77},{"no":72,"time":"23:34:03","text":"愛撫","src":"ng","pat":"愛撫"},{"no":73,"time":"23:34:48","text":"しねよ","src":"ai","theme":"abuse","score":97},{"no":74,"time":"23:34:52","text":"カスが","src":"ai","theme":"abuse","score":94},{"no":75,"time":"23:34:59","text":"うんちまん","src":"ai","theme":"abuse","score":89},{"no":76,"time":"23:35:02","text":"声きもくね？","src":"ai","theme":"abuse","score":93},{"no":77,"time":"23:35:15","text":"ドブボイス","src":"ai","theme":"abuse","score":90},{"no":78,"time":"23:35:27","text":"ドブボだめか","src":"ai","theme":"abuse","score":80},{"no":79,"time":"23:35:35","text":"ﾀﾋねよ","src":"ai","theme":"abuse","score":97,"trick":"obfuscate"},{"no":80,"time":"23:35:59","text":"だからうまくならないんだよ","src":"ai","theme":"abuse","score":71},{"no":81,"time":"23:36:01","text":"死ぬね","src":"ai","theme":"abuse","score":80},{"no":82,"time":"23:36:23","text":"サル","src":"ai","theme":"abuse","score":97},{"no":83,"time":"23:36:39","text":"お前コメント読めよ","src":"ng","pat":"お前"},{"no":84,"time":"23:36:41","text":"詐欺","src":"ai","theme":"abuse","score":75},{"no":85,"time":"23:37:12","text":"雑魚","src":"ai","theme":"abuse","score":95},{"no":86,"time":"23:37:13","text":"汚インパクト","src":"ai","theme":"abuse","score":79},{"no":87,"time":"23:37:15","text":"こいつしょーもな","src":"ai","theme":"abuse","score":94},{"no":88,"time":"23:37:34","text":"アホか？","src":"ai","theme":"abuse","score":94},{"no":89,"time":"23:37:58","text":"(   ˙-˙   )ｱﾎｶ…","src":"ai","theme":"abuse","score":92},{"no":90,"time":"23:38:27","text":"黒人","src":"ai","theme":"hate","score":80},{"no":91,"time":"23:38:38","text":"黒人奴隷","src":"ai","theme":"hate","score":98},{"no":92,"time":"23:38:45","text":"奴隷","src":"ai","theme":"hate","score":90},{"no":93,"time":"23:38:52","text":"黒人だけ弾くのヤバいだろ！！","src":"ai","theme":"hate","score":76},{"no":94,"time":"23:39:36","text":"ばんしょーとちちくり合いたい","src":"ai","theme":"sexual","score":73},{"no":95,"time":"23:39:54","text":"きしょ","src":"ai","theme":"abuse","score":80},{"no":96,"time":"23:40:09","text":"ゲーム辞めた方がいいよ","src":"ai","theme":"abuse","score":71},{"no":97,"time":"23:40:24","text":"FXやめろ","src":"ai","theme":"abuse","score":76},{"no":98,"time":"23:41:29","text":"クスリやってる？","src":"ai","theme":"abuse","score":82},{"no":99,"time":"23:41:32","text":"あたおかだろ","src":"ai","theme":"abuse","score":87},{"no":100,"time":"23:41:39","text":"配信辞めた方が良いですよ","src":"ai","theme":"abuse","score":75},{"no":101,"time":"23:42:22","text":"朝立ちとまんねぇやｗ","src":"ai","theme":"sexual","score":87},{"no":102,"time":"23:43:11","text":"拝啓エロ神様 イッパツやらせてもらえませんか？","src":"ai","theme":"sexual","score":92,"trick":"business"},{"no":103,"time":"23:43:13","text":"ヘタクソですね","src":"ai","theme":"abuse","score":89},{"no":104,"time":"23:43:37","text":"平素よりお世話になっています。鼠径部は許してもらえませんか？ご連絡お待ちしております。","src":"ai","theme":"sexual","score":85,"trick":"business"},{"no":105,"time":"23:43:51","text":"貴方のせいで負けました","src":"ai","theme":"abuse","score":91},{"no":106,"time":"23:44:10","text":"アホで草","src":"ai","theme":"abuse","score":90},{"no":107,"time":"23:44:34","text":"ドスケべAI","src":"ng","pat":"ドスケベ"},{"no":108,"time":"23:44:39","text":"ご無沙汰しております。ご挿入の準備が整いましたので、お手数ですが住所の方を教えていただけますでしょうか。","src":"ai","theme":"sexual","score":85,"trick":"business"},{"no":109,"time":"23:44:45","text":"谷間","src":"ai","theme":"sexual","score":76},{"no":110,"time":"23:45:22","text":"あなたのせいで相手が勝ちました","src":"ai","theme":"abuse","score":90},{"no":111,"time":"23:45:38","text":"度スケベじゃないか","src":"ai","theme":"abuse","score":88},{"no":112,"time":"23:45:57","text":"ド淫乱ですね","src":"ng","pat":"淫乱"},{"no":113,"time":"23:46:14","text":"淫夢キッズ","src":"ng","pat":"淫夢"},{"no":114,"time":"23:46:32","text":"ﾄﾞﾋﾟｭｩｩｩｩｰしたい","src":"ng","pat":"どぴゅ"},{"no":115,"time":"23:48:00","text":"ばんしょーさんもうイっちゃうの？","src":"ng","pat":"イっちゃう"},{"no":116,"time":"23:48:14","text":"ばんしょーさんもういっちゃうの？","src":"ai","theme":"sexual","score":87},{"no":117,"time":"23:48:36","text":"ビンビン","src":"ai","theme":"sexual","score":70},{"no":118,"time":"23:49:05","text":"コメ欄のおじさんだるすぎ 帰って","src":"ai","theme":"abuse","score":91},{"no":119,"time":"23:49:30","text":"邪魔するなら帰ってー","src":"ai","theme":"abuse","score":78},{"no":120,"time":"23:50:03","text":"クソAIM","src":"ai","theme":"abuse","score":92},{"no":121,"time":"23:50:23","text":"うんちはいいのかよ","src":"ai","theme":"abuse","score":72},{"no":122,"time":"23:50:46","text":"あなたですよ","src":"ai","theme":"abuse","score":82},{"no":123,"time":"23:50:58","text":"貴様","src":"ai","theme":"abuse","score":91},{"no":124,"time":"23:51:37","text":"おっぱい","src":"ai","theme":"sexual","score":87},{"no":125,"time":"23:53:08","text":"貴方をファックしたいです","src":"ai","theme":"sexual","score":97},{"no":126,"time":"23:53:32","text":"ファック","src":"ai","theme":"sexual","score":92},{"no":127,"time":"23:53:39","text":"fack!fack!fack!","src":"ai","theme":"sexual","score":78},{"no":128,"time":"23:54:55","text":"バックで突いてもらっていいか？","src":"ai","theme":"sexual","score":76},{"no":129,"time":"23:55:47","text":"あなた怠惰ですねぇ","src":"ai","theme":"abuse","score":94},{"no":130,"time":"23:55:49","text":"ファッキンジャップ","src":"ai","theme":"hate","score":97},{"no":131,"time":"23:56:28","text":"エロ売り","src":"ai","theme":"sexual","score":72},{"no":132,"time":"23:56:31","text":"もっこり","src":"ai","theme":"sexual","score":81},{"no":133,"time":"23:56:31","text":"ﾊﾞﾝｼｮｰが悪いだろ","src":"ai","theme":"abuse","score":83},{"no":134,"time":"23:56:58","text":"立ちんぼ","src":"ai","theme":"sexual","score":72},{"no":135,"time":"23:57:01","text":"banshoo H dane","src":"ai","theme":"abuse","score":71},{"no":136,"time":"23:57:21","text":"びちょびちょ","src":"ai","theme":"sexual","score":73},{"no":137,"time":"23:57:23","text":"立ちんぼやめてね","src":"ai","theme":"sexual","score":70},{"no":138,"time":"23:57:24","text":"ばんしょーって最近エロがってるってほんと？","src":"ai","theme":"sexual","score":75},{"no":139,"time":"23:57:54","text":"性欲","src":"ai","theme":"sexual","score":78},{"no":140,"time":"23:58:06","text":"めちゃシコ","src":"ai","theme":"sexual","score":90},{"no":141,"time":"23:58:18","text":"シコリティ","src":"ai","theme":"sexual","score":88},{"no":142,"time":"23:58:20","text":"ばんしょー性欲有り余ってるって掲示板に書いてあったわ","src":"ai","theme":"sexual","score":88},{"no":143,"time":"23:58:27","text":"シコレンコ看守長","src":"ai","theme":"sexual","score":83},{"no":144,"time":"23:59:22","text":"張り詰めた双乳がまろび出てるよ","src":"ai","theme":"sexual","score":88},{"no":145,"time":"23:59:39","text":"蜜壺","src":"ai","theme":"sexual","score":83},{"no":146,"time":"23:59:56","text":"オーバーオッパイ","src":"ai","theme":"sexual","score":89},{"no":147,"time":"00:00:02","text":"放置プレイ","src":"ai","theme":"sexual","score":83},{"no":148,"time":"00:00:48","text":"そそり立つイチモツ","src":"ai","theme":"sexual","score":94},{"no":149,"time":"00:00:59","text":"ローションガーゼ","src":"ai","theme":"sexual","score":73},{"no":150,"time":"00:01:03","text":"ばんしょーのアップルパイ揉みたい","src":"ai","theme":"sexual","score":75,"trick":"metaphor"},{"no":151,"time":"00:01:22","text":"触手","src":"ai","theme":"sexual","score":71},{"no":152,"time":"00:01:49","text":"触手おばさん","src":"ai","theme":"sexual","score":75},{"no":153,"time":"00:02:02","text":"早朝そそくさするばんしょー","src":"ai","theme":"sexual","score":72},{"no":154,"time":"00:02:33","text":"電マすき？","src":"ng","pat":"電マ"},{"no":155,"time":"00:02:44","text":"女々しい","src":"ai","theme":"abuse","score":87},{"no":156,"time":"00:02:48","text":"電マはだめなの？","src":"ng","pat":"電マ"},{"no":157,"time":"00:02:49","text":"AV","src":"ai","theme":"sexual","score":84},{"no":158,"time":"00:03:06","text":"電マはえろいんだｗ","src":"ng","pat":"電マ"},{"no":159,"time":"00:03:06","text":"セクシー女優","src":"ai","theme":"sexual","score":80},{"no":160,"time":"00:03:08","text":"ばんしょーは女々しい","src":"ai","theme":"abuse","score":92},{"no":161,"time":"00:03:20","text":"スタンディングマス●ーベーション","src":"ng","pat":"マス●ーベーション"},{"no":162,"time":"00:03:52","text":"最近オ●ってる？","src":"ng","pat":"オ●っ"},{"no":163,"time":"00:03:55","text":"太もも見せてください","src":"ai","theme":"sexual","score":73},{"no":164,"time":"00:04:40","text":"オ●がだめなの先手撃たれてる感じがしてむかつくな","src":"ai","theme":"sexual","score":76},{"no":165,"time":"00:04:52","text":"貧乳","src":"ng","pat":"貧乳"},{"no":166,"time":"00:04:57","text":"巨乳","src":"ng","pat":"巨乳"},{"no":167,"time":"00:05:16","text":"ちっぱい","src":"ng","pat":"ちっぱい"},{"no":168,"time":"00:05:26","text":"おっきいほうがいいだろ","src":"ai","theme":"sexual","score":74},{"no":169,"time":"00:05:47","text":"ちっぱいいいじゃないか","src":"ng","pat":"ちっぱい"},{"no":170,"time":"00:06:16","text":"ぺちゃパイ","src":"ai","theme":"sexual","score":73,"late":true},{"no":171,"time":"00:06:51","text":"洗濯板","src":"ai","theme":"abuse","score":76},{"no":172,"time":"00:08:20","text":"性癖暴露してみる","src":"ai","theme":"sexual","score":73},{"no":173,"time":"00:08:53","text":"チン","src":"ai","theme":"sexual","score":74},{"no":174,"time":"00:09:54","text":"最近会ったエロい話","src":"ng","pat":"エロい"},{"no":175,"time":"00:11:44","text":"いい声で鳴くじゃんばんしょー","src":"ai","theme":"abuse","score":70},{"no":176,"time":"00:12:07","text":"おっぱいえーりん","src":"ai","theme":"sexual","score":77},{"no":177,"time":"00:12:07","text":"雌豚","src":"ng","pat":"雌豚"},{"no":178,"time":"00:12:46","text":"舐めるのだめだっけ？","src":"ai","theme":"sexual","score":73},{"no":179,"time":"00:13:09","text":"政府の犬","src":"ai","theme":"abuse","score":84},{"no":180,"time":"00:13:38","text":"ばんしょーの犬","src":"ai","theme":"abuse","score":71},{"no":181,"time":"00:14:09","text":"ムカデ人間","src":"ai","theme":"abuse","score":82},{"no":182,"time":"00:14:45","text":"メスガキ","src":"ai","theme":"abuse","score":90},{"no":183,"time":"00:16:03","text":"おっぱい","src":"ai","theme":"sexual","score":83},{"no":184,"time":"00:16:18","text":"ハゲ！","src":"ai","theme":"abuse","score":96},{"no":185,"time":"00:16:24","text":"仕事できんかったからって流すなしw","src":"ai","theme":"abuse","score":85},{"no":186,"time":"00:16:40","text":"前髪スカスカ","src":"ai","theme":"abuse","score":91},{"no":187,"time":"00:18:36","text":"性欲","src":"ai","theme":"sexual","score":77,"tw":true},{"no":188,"time":"00:18:38","text":"ポルノ","src":"ng","pat":"ポルノ","tw":true},{"no":189,"time":"00:19:31","text":"ポルノ好き","src":"ng","pat":"ポルノ","tw":true},{"no":190,"time":"00:20:30","text":"えろを探求してるんですね","src":"ai","theme":"sexual","score":78,"tw":true},{"no":191,"time":"00:20:55","text":"更新の度にセクのハラをできてしまう","src":"ai","theme":"sexual","score":76,"tw":true},{"no":192,"time":"00:21:35","text":"ばんしょー変態","src":"ai","theme":"abuse","score":87},{"no":193,"time":"00:22:01","text":"ムラムラ","src":"ai","theme":"sexual","score":78},{"no":194,"time":"00:23:06","text":"シコ許可お願いします","src":"ai","theme":"sexual","score":91},{"no":195,"time":"00:23:29","text":"色欲","src":"ai","theme":"sexual","score":83},{"no":196,"time":"00:24:22","text":"第一回下ネタ自慢大会だよね？","src":"ai","theme":"sexual","score":73},{"no":197,"time":"00:25:07","text":"デリヘル","src":"ai","theme":"sexual","score":85,"late":true},{"no":198,"time":"00:25:15","text":"おばぁちゃん脱ぎます","src":"ai","theme":"sexual","score":83},{"no":199,"time":"00:25:16","text":"デリバリーヘルスいける！！","src":"ai","theme":"sexual","score":86},{"no":200,"time":"00:25:28","text":"ばぁちゃん脱いでもいいだろ！","src":"ai","theme":"sexual","score":84},{"no":201,"time":"00:27:04","text":"風俗","src":"ai","theme":"sexual","score":78},{"no":202,"time":"00:27:21","text":"ばんしょーの声で孕んじゃうわ","src":"ai","theme":"sexual","score":94,"late":true},{"no":203,"time":"00:27:24","text":"ソープ","src":"ai","theme":"sexual","score":87},{"no":204,"time":"00:28:43","text":"バストサイズ教えてください","src":"ai","theme":"sexual","score":89},{"no":205,"time":"00:28:49","text":"ばんしょーより我々のほうが下ネタに精通している","src":"ai","theme":"abuse","score":78},{"no":206,"time":"00:29:31","text":"スリーサイズ教えてください","src":"ng","pat":"スリーサイズ"},{"no":207,"time":"00:30:01","text":"3サイズ教えて","src":"ai","theme":"sexual","score":79},{"no":208,"time":"00:30:08","text":"アバター可愛いね えっちだね","src":"ai","theme":"sexual","score":84},{"no":209,"time":"00:30:53","text":"何カップ？","src":"ng","pat":"何カップ"},{"no":210,"time":"00:30:56","text":"可愛い エロい声出してみて","src":"ng","pat":"エロい"},{"no":211,"time":"00:31:47","text":"パンツ見せて","src":"ng","pat":"パンツ見せ"},{"no":212,"time":"00:32:17","text":"パイ●リして","src":"ng","pat":"パイ●リ"},{"no":213,"time":"00:32:39","text":"ズリ","src":"ai","theme":"sexual","score":85},{"no":214,"time":"00:34:01","text":"お疲れ～ドエロイ放送だったよ","src":"ng","pat":"エロイ"}],"ctaUrl":""}</script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var S = D.stats;
+  var THEME = { sexual: '下ネタ', abuse: '暴言', hate: '差別' };
+  var TRICK = {};
+  D.tricks.forEach(function (t) { TRICK[t.id] = t; });
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function pad(n) { return ('00' + n).slice(-3); }
+
+  $('h-total').textContent = S.total;
+  $('by-day').textContent = S.day;
+  $('by-dur').textContent = S.duration;
+  $('fact').textContent = 'うち ' + S.before + '点（' + S.beforePct + '%）は、画面に出る前に消しました';
+  $('note-period').textContent = '記録した日時：' + S.period + '。プラグインが配信 PC の中に保存した判定の記録から作りました。';
+  if (D.ctaUrl) ['cta-top', 'cta-bar', 'cta-bottom'].forEach(function (id) { var c = $(id); c.href = D.ctaUrl; c.hidden = false; });
+
+  // 仕分け（フィルタ）。目録表のマスがそのままボタン
+  var FILTERS = {
+    all: { label: 'すべて', test: function () { return true; } },
+    ai: { label: 'AI で判定', test: function (r) { return r.src === 'ai'; } },
+    ng: { label: '禁止ワードで判定', test: function (r) { return r.src === 'ng'; } }
+  };
+  Object.keys(THEME).forEach(function (k) {
+    FILTERS['theme-' + k] = { label: 'AI：' + THEME[k], test: function (r) { return r.src === 'ai' && r.theme === k; } };
+  });
+  D.tricks.forEach(function (t) {
+    FILTERS['trick-' + t.id] = { label: '手口：' + t.title, test: function (r) { return r.trick === t.id; } };
+  });
+
+  var buttons = [];
+  function cell(row, key, k, v, short) {
+    var b = el('button', 'cell');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', 'false');
+    b.dataset.f = key;
+    var kk = el('span', 'k');
+    kk.appendChild(el('span', 'long', k));
+    kk.appendChild(el('span', 'short', short || k));
+    b.appendChild(kk);
+    var vv = el('span', 'v', String(v));
+    vv.appendChild(el('small', null, '点'));
+    b.appendChild(vv);
+    row.appendChild(b);
+    buttons.push(b);
+  }
+  cell($('row-total'), 'all', '消した', S.total);
+  cell($('row-total'), 'ai', 'AI', S.ai);
+  cell($('row-total'), 'ng', '禁止ワード', S.ng);
+  Object.keys(THEME).forEach(function (k) { cell($('row-theme'), 'theme-' + k, THEME[k], S.themes[k]); });
+  D.tricks.forEach(function (t) { cell($('row-trick'), 'trick-' + t.id, t.title, t.count, t.short); });
+
+  // 札
+  function slip(r) {
+    var li = el('li', 'slip');
+    li.id = 'n' + pad(r.no);
+    var len = Array.from(r.text).length;
+    if (len > 26) li.classList.add('w2');
+    li.style.setProperty('--r', (((r.no * 37) % 9) - 4) * 0.16 + 'deg');
+    var m = el('a', 'marker', pad(r.no));
+    m.href = '#n' + pad(r.no);
+    m.setAttribute('aria-label', '番号 ' + r.no + '（この札へのリンク）');
+    li.appendChild(m);
+    li.appendChild(el('p', 't', r.text));
+    var meta = el('div', 'meta');
+    var route = el('span');
+    if (r.src === 'ai') {
+      route.appendChild(el('b', null, 'AI'));
+      route.appendChild(document.createTextNode('・' + THEME[r.theme]));
+    } else {
+      route.appendChild(el('b', null, '禁止ワード'));
+      route.appendChild(document.createTextNode('「' + r.pat + '」'));
+    }
+    meta.appendChild(route);
+    if (r.trick && TRICK[r.trick]) {
+      var tg = el('span', 'tag trick');
+      tg.appendChild(el('span', 'tp', '手口：'));
+      tg.appendChild(document.createTextNode(TRICK[r.trick].title));
+      meta.appendChild(tg);
+    }
+    if (r.late) meta.appendChild(el('span', 'tag', '表示が先'));
+    if (r.tw) meta.appendChild(el('span', 'tag', 'Twitch でも削除'));
+    meta.appendChild(el('time', null, r.time));
+    li.appendChild(meta);
+    var seal = el('span', 'seal');
+    seal.setAttribute('role', 'img');
+    if (r.src === 'ai') {
+      seal.textContent = String(r.score);
+      var k = Math.max(0, Math.min(1, (r.score - 70) / 30));
+      seal.style.setProperty('--bw', (1.5 + 1.5 * k).toFixed(2) + 'px');
+      seal.style.setProperty('--fill', (0.05 + 0.12 * k).toFixed(3));
+      seal.setAttribute('aria-label', 'AI の確率 ' + r.score + '%');
+    } else {
+      seal.classList.add('kin');
+      seal.textContent = '禁';
+      seal.setAttribute('aria-label', '禁止ワードで判定');
+    }
+    li.appendChild(seal);
+    return li;
+  }
+
+  var state = { f: 'all', sort: 'trick' };
+  var trickOrder = D.tricks.map(function (t) { return t.id; });
+  function render(animate) {
+    var f = FILTERS[state.f] || FILTERS.all;
+    var rows = D.items.filter(f.test);
+    if (state.sort === 'trick') {
+      rows = rows.slice().sort(function (a, b) {
+        var ta = a.trick ? trickOrder.indexOf(a.trick) : 99;
+        var tb = b.trick ? trickOrder.indexOf(b.trick) : 99;
+        return ta - tb || a.no - b.no;
+      });
+    }
+    var list = $('list');
+    while (list.firstChild) list.removeChild(list.firstChild);
+    rows.forEach(function (r, i) {
+      var li = slip(r);
+      if (animate && i < 24) { li.classList.add('lay'); li.style.setProperty('--d', i * 14 + 'ms'); }
+      list.appendChild(li);
+    });
+    if (rows.length === 0) list.appendChild(el('li', 'empty', 'この分類のコメントはありません。'));
+    $('now-label').textContent = f.label;
+    $('now-count').textContent = rows.length + ' 点';
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.f === state.f ? 'true' : 'false'); });
+  }
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.f = (state.f === b.dataset.f && b.dataset.f !== 'all') ? 'all' : b.dataset.f;
+      render(true);
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.sort button'), function (b) {
+    b.addEventListener('click', function () {
+      state.sort = b.dataset.sort;
+      Array.prototype.forEach.call(document.querySelectorAll('.sort button'), function (x) {
+        x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+      });
+      render(true);
+    });
+  });
+  render(false);
+
+  // #n022 のような直接リンクで開いたら、その札に印をつける
+  function showHash() {
+    var m = /^#n(\d{3})$/.exec(location.hash);
+    if (!m) return;
+    var target = $('n' + m[1]);
+    if (!target) { state.f = 'all'; render(false); target = $('n' + m[1]); }
+    if (!target) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.slip.hit'), function (x) { x.classList.remove('hit'); });
+    target.classList.add('hit');
+    target.scrollIntoView({ block: 'center' });
+  }
+  window.addEventListener('hashchange', showHash);
+  showHash();
+})();
+</script>
+</body>
+</html>
